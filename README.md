@@ -1,4 +1,10 @@
-# COBRA360 · PC2
+# COBRA360 · Proyecto final
+
+Actualización de diciembre de 2026: se incorporan State, Observer, Command y Memento al flujo real de promesas, una bandeja persistida y conciliación mediante extractos CSV. Consulta la [documentación del proyecto final](docs/PROYECTO_FINAL.md), sus UML, matriz GRASP, decisiones y restricciones de la demostración. Se mantienen los nueve patrones de la PC2.
+
+**Nuevas acciones:** Promesas → Reprogramar → guardar → volver a abrir → Deshacer. Después de un abono, State impide reprogramar. La campana muestra notificaciones persistidas del usuario autenticado. Supervisión puede importar extractos en Pagos. El simulador PC2 queda desactivado por defecto; no se requiere una conexión bancaria para registrar/importar pagos.
+
+La guía final pide informe Word y PDF, ocho diapositivas y evidencia de ejecución. El informe y Canva de la PC2 son entregables históricos y deben actualizarse antes de presentar el final. Esta actualización del código no certifica por sí sola cumplimiento del 100% ni una calificación.
 
 Repositorio: [Miko19-C/COBRA360](https://github.com/Miko19-C/COBRA360). La carpeta `COBRA360` contiene el proyecto completo; ejecuta los comandos desde ella.
 
@@ -20,7 +26,7 @@ COBRA360/
 │       │   └── infrastructure/  JPA, JDBC, seguridad, Flyway y proveedores
 │       ├── main/resources/
 │       │   ├── application.yml
-│       │   └── db/migration/    V1, V2 y V3 de Flyway
+│       │   └── db/migration/    V1 a V4 de Flyway
 │       └── test/java/           Integración, patrones y arquitectura
 ├── frontend/                    Interfaz independiente del código Java
 │   ├── index.html
@@ -71,7 +77,7 @@ Consulta [frontend/README.md](frontend/README.md) para conocer las responsabilid
 
 ## Usuarios de demostración
 
-Contraseña: **`Cobra360!2026`**.
+Contraseña **local**: **`Cobra360!2026`**. La instalación AWS tiene una contraseña distinta, entregada por un archivo privado y excluida del repositorio.
 
 | Usuario | Perfil | Alcance |
 |---|---|---|
@@ -126,8 +132,10 @@ Detén la aplicación con `Ctrl+C`; `docker compose stop` conserva el volumen My
 - Promesas con importe y fecha validados.
 - Pagos parciales/completos y actualización transaccional de saldos.
 - Asignación por tramo y perfil, sin duplicación diaria.
-- Reportes, exportación CSV, auditoría y evidencias de nueve patrones.
-- Core bancario simulado con referencia idempotente; notificación interna auditada.
+- Reportes, exportación CSV, auditoría y evidencias de trece patrones.
+- Reprogramación y deshacer con control de versión, estado e historial persistido.
+- Bandeja de notificaciones por usuario e importación atómica de extractos de pagos.
+- Importación de extractos CSV con referencia idempotente, confirmación atómica y notificaciones persistidas. La compatibilidad del simulador PC2 está desactivada por defecto.
 
 ## Material para la rúbrica PC2
 

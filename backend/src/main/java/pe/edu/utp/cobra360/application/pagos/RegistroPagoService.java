@@ -21,8 +21,8 @@ public class RegistroPagoService {
     private final IPagoRepository pagos;
     private final ConsultaSeguimientoPort consultas;
     private final AccesoService acceso;
-    private final AuditoriaService auditoria;
     private final Clock clock;
+    private final pe.edu.utp.cobra360.application.shared.eventos.EventosCobranza eventos;
 
     @Transactional
     public Pago registrarPago(RegistrarPago req,String referencia){
@@ -48,13 +48,15 @@ public class RegistroPagoService {
             if(req.monto().compareTo(promesa.getMontoComprometido().subtract(abonado))>0)
                 throw new BusinessException("El importe supera lo pendiente de la promesa. Registra el excedente como pago sin promesa.");
             BigDecimal acumulado=abonado.add(req.monto());
-            promesa.setEstado(acumulado.compareTo(promesa.getMontoComprometido())>=0?"CUMPLIDA":
-                promesa.getFechaCompromiso().isBefore(LocalDate.now(clock))?"INCUMPLIDA":"PARCIAL");
+            promesa.aplicarAbono(acumulado,LocalDate.now(clock));
         }
         var pago=new Pago();pago.setIdDeuda(deuda.getId());pago.setIdPromesa(req.promesaId());
         pago.setMonto(req.monto());pago.setFechaPago(req.fechaPago());pago.setReferenciaExterna(referencia);
         pagos.save(pago);deuda.setSaldoActual(deuda.getSaldoActual().subtract(req.monto()));
-        auditoria.registrar(referencia==null?"Pago registrado":"Adapter · Abono simulado","Pago #"+pago.getId()+"; deuda #"+deuda.getId()+"; monto "+req.monto());
+        eventos.publicar(new pe.edu.utp.cobra360.application.shared.eventos.EventoCobranza(acceso.usuario(),
+            referencia==null?"Pago registrado":referencia.startsWith("CSV-")?"EXTRACTO_IMPORTADO":"Adapter · Abono simulado",
+            "Pago #"+pago.getId()+"; deuda #"+deuda.getId()+"; monto "+req.monto()+
+            (promesa==null?"":"; estado "+promesa.getEstado())));
         return pago;
     }
 }

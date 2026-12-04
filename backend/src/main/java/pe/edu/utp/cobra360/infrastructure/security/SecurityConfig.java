@@ -19,7 +19,7 @@ public class SecurityConfig {
     @Bean SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         return http.authorizeHttpRequests(auth->auth
             .requestMatchers("/","/index.html","/styles.css","/src/**","/favicon.svg","/api/session","/actuator/health").permitAll()
-            .requestMatchers("/api/asignaciones/automaticas","/api/core/**","/api/auditoria","/api/patrones/**","/api/migraciones").hasRole("SUPERVISOR")
+            .requestMatchers("/api/asignaciones/automaticas","/api/core/**","/api/extractos/**","/api/auditoria","/api/patrones/**","/api/migraciones").hasRole("SUPERVISOR")
             .anyRequest().authenticated())
             .formLogin(form->form.loginProcessingUrl("/api/login")
                 .successHandler((req,res,auth)->{res.setContentType("application/json;charset=UTF-8");res.getWriter().write("{\"ok\":true}");})

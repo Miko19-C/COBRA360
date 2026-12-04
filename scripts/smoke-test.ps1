@@ -13,8 +13,8 @@ foreach ($route in @('cartera','promesas','pagos','resumen','reportes','catalogo
     Write-Output "OK GET /api/$route"
 }
 $patterns = Invoke-RestMethod "$BaseUrl/api/patrones" -WebSession $cobraWeb
-if ($patterns.Count -ne 9) { throw 'No se encontraron los nueve patrones.' }
+if ($patterns.Count -ne 13) { throw 'No se encontraron los trece patrones.' }
 $migrations = Invoke-RestMethod "$BaseUrl/api/migraciones" -WebSession $cobraWeb
-if ($migrations.Count -ne 3) { throw 'No se encontraron las tres migraciones.' }
+if ($migrations.Count -ne 4) { throw 'No se encontraron las cuatro migraciones.' }
 $null = Invoke-RestMethod "$BaseUrl/api/logout" -Method Post -WebSession $cobraWeb -Headers $headers
 Write-Output 'Verificación HTTP completada; no se modificaron datos del negocio.'

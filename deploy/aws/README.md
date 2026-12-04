@@ -15,6 +15,8 @@ La demo utiliza una instancia EC2 Ubuntu 24.04 t3.small en us-east-1, disco gp3 
 
 ## Duración y costos
 
-Se programó apagado tras 24 horas en cloud-init. El apagado detiene la instancia pero no elimina el disco EBS. Al terminar la demo, terminar la instancia y comprobar que se eliminó su disco raíz; retirar la llave y el grupo de seguridad de la demo si ya no se necesitan. No hay RDS, balanceador, NAT Gateway ni Elastic IP reservada.
+La demostración original de PC2 programó apagado tras 24 horas en cloud-init. Para la reactivación final del 4 de diciembre de 2026 se sustituyó por cuatro días, hasta el **8 de diciembre de 2026 a las 12:23:37 de Perú**. Un timer persistente de systemd conserva la fecha límite ante reinicios. El apagado detiene la instancia pero no elimina el disco EBS. Al terminar la demo, terminar la instancia y comprobar que se eliminó su disco raíz; retirar la llave y el grupo de seguridad si ya no se necesitan. No hay RDS, balanceador, NAT Gateway ni Elastic IP reservada.
+
+La URL de esta reactivación es https://cobra360-100-56-104-243.sslip.io/ . Antes de actualizar el JAR se guardó una copia SQL transaccional y el ejecutable anterior en `/opt/cobra360/backups`, con acceso restringido. La actualización aplica Flyway V4 sobre la base existente sin eliminar el volumen.
 
 La dirección temporal basada en sslip.io depende del DNS de un tercero y de la IP pública asignada. Si se detiene y vuelve a iniciar la instancia, verificar la IP y actualizar APP_DOMAIN. Para uso permanente utilizar un dominio controlado y diseñar copias de seguridad.

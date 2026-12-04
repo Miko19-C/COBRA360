@@ -3,6 +3,7 @@ import { api } from '../services/api.js';
 import { loadData } from '../services/data.js';
 import { $, toast, setMenuOpen } from '../components/ui.js';
 import { detail, paymentDialog } from '../components/dialogs.js';
+import { promiseAction, extractDialog } from './promise-actions.js';
 
 /** Registra los eventos una sola vez; recibe la navegación como dependencia. */
 export function bindEvents({ bootstrap, render, navigate }) {
@@ -18,7 +19,9 @@ document.addEventListener('click', async event => {
     if (action === 'menu') setMenuOpen(!$('#sidebar').classList.contains('open'));
     if (action === 'close-menu') setMenuOpen(false, true);
     if (action === 'logout') { await api('/logout', { method: 'POST' }); await bootstrap(); }
-    if (action === 'notifications') { await navigate('promesas'); state.status = 'INCUMPLIDA'; await render(); }
+    if (['notifications', 'edit-promise', 'undo-promise'].includes(action))
+      await promiseAction(action, button, async () => { await loadData(); await render(); });
+    if (action === 'import-extract') extractDialog();
     if (action === 'detail') await detail(button.dataset.id);
     if (action === 'close-dialog') $('#detail-dialog').close();
     if (action === 'status') { state.status = button.dataset.status; state.page = 1; await render(); }
@@ -56,15 +59,24 @@ document.addEventListener('change', async event => {
 });
 
 document.addEventListener('submit', async event => {
-  const form = event.target; if (!['login-form', 'gestion-form', 'payment-form'].includes(form.id)) return;
+  const form = event.target; if (!['login-form', 'gestion-form', 'payment-form', 'promise-edit-form', 'extract-form'].includes(form.id)) return;
   event.preventDefault(); const submit = $('button[type=submit]', form); submit.disabled = true;
   const data = new FormData(form);
-  const errorNode = form.id === 'login-form' ? $('#login-error') : form.id === 'gestion-form' ? $('#gestion-error') : $('#payment-error');
+  const errorNode = form.id === 'login-form' ? $('#login-error') : form.id === 'gestion-form' ? $('#gestion-error') : form.id === 'promise-edit-form' ? $('#promise-edit-error') : form.id === 'extract-form' ? $('#extract-error') : $('#payment-error');
   errorNode.textContent = '';
   try {
     if (form.id === 'login-form') {
       await api('/login', { method: 'POST', body: new URLSearchParams(data) });
       form.password.value = ''; await bootstrap();
+    } else if (form.id === 'extract-form') {
+      const file = data.get('archivo');
+      if (!file || file.size > 200000) throw new Error('El archivo debe tener como máximo 200 KB.');
+      const result = await api('/extractos/importar', { method: 'POST', body: JSON.stringify({ contenido: await file.text() }) });
+      $('#detail-dialog').close(); toast(result.message); await loadData(); await render();
+    } else if (form.id === 'promise-edit-form') {
+      const p = state.editingPromise;
+      const result = await api(`/promesas/${p.id_promesa}/reprogramar`, { method: 'POST', body: JSON.stringify({ version: p.version, monto: Number(data.get('monto')), fecha: data.get('fecha'), motivo: data.get('motivo') }) });
+      $('#detail-dialog').close(); toast(result.message); await loadData(); await render();
     } else if (form.id === 'gestion-form') {
       const body = { asignacionId: Number(data.get('asignacionId')), tipoResultadoId: Number(data.get('tipoResultadoId')), telefonoId: data.get('telefonoId') ? Number(data.get('telefonoId')) : null, observacion: data.get('observacion'), montoPromesa: data.get('montoPromesa') ? Number(data.get('montoPromesa')) : null, fechaCompromiso: data.get('fechaCompromiso') || null };
       const result = await api('/gestiones', { method: 'POST', body: JSON.stringify(body) });
@@ -72,7 +84,7 @@ document.addEventListener('submit', async event => {
     } else {
       const promise = state.paymentPromise;
       const body = { deudaId: promise?.id_deuda || Number(data.get('deudaId')), promesaId: promise?.id_promesa || null, monto: Number(data.get('monto')), fechaPago: data.get('fechaPago') };
-      const result = await api(data.get('core') ? '/core/simular' : '/pagos', { method: 'POST', body: JSON.stringify(body) });
+      const result = await api('/pagos', { method: 'POST', body: JSON.stringify(body) });
       $('#detail-dialog').close(); toast(result.message); await loadData(); await render();
     }
   } catch (error) { errorNode.textContent = error.message; }

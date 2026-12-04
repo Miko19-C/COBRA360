@@ -60,6 +60,7 @@ class CobranzaIntegrationTest {
     @Autowired AsignacionService asignacion;
     @Autowired ReporteService reportes;
     @Autowired CarteraQueryService consultas;
+    @Autowired pe.edu.utp.cobra360.application.pagos.ImportacionExtractoService extractos;
     @MockitoSpyBean AuditoriaService auditoriaSpy;
     @Autowired jakarta.persistence.EntityManager entityManager;
     private LocalDate hoy(){return LocalDate.now(clock);}
@@ -67,9 +68,27 @@ class CobranzaIntegrationTest {
         return new RegistrarGestion(deuda,resultado,deuda,"Conversación de prueba con el titular.",monto,fecha);
     }
     @Test void flywayMigraMysqlYSegundoArranqueNoReaplica(){
-        assertThat(flyway.info().applied()).hasSize(3);
+        assertThat(flyway.info().applied()).hasSize(4);
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("select count(*) from information_schema.tables where table_schema=database() and table_name in ('perfil_riesgo','asesor','cliente','telefono','deuda','asignacion','tipo_resultado','gestion','promesa_pago','pago')",Long.class)).isEqualTo(10);
+    }
+    @Test @Transactional(propagation=Propagation.NOT_SUPPORTED)
+    void unExtractoConFilaInvalidaRevierteTodosLosAbonosYNotificaciones() {
+        long antes=jdbc.queryForObject("select count(*) from pago",Long.class);
+        long avisos=jdbc.queryForObject("select count(*) from notificacion_evento",Long.class);
+        BigDecimal saldo=jdbc.queryForObject("select saldo_actual from deuda where id_deuda=13",BigDecimal.class);
+        String csv="referencia;id_deuda;id_promesa;monto_centavos;fecha\nFINAL-OK;13;;100;"+hoy().format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)+
+            "\nFINAL-ERROR;14;;999999999999;"+hoy().format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
+        assertThatThrownBy(()->extractos.importar(csv)).isInstanceOf(BusinessException.class);
+        assertThat(jdbc.queryForObject("select count(*) from pago",Long.class)).isEqualTo(antes);
+        assertThat(jdbc.queryForObject("select count(*) from notificacion_evento",Long.class)).isEqualTo(avisos);
+        assertThat(jdbc.queryForObject("select saldo_actual from deuda where id_deuda=13",BigDecimal.class)).isEqualByComparingTo(saldo);
+    }
+    @Test void extractoValidoSeRegistraYRepetirReferenciaSeRechaza() throws Exception {
+        String csv="referencia;id_deuda;id_promesa;monto_centavos;fecha\nFINAL-REF;13;;125;"+hoy().format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
+        extractos.importar(csv); entityManager.flush();
+        assertThat(jdbc.queryForObject("select monto from pago where referencia_externa='CSV-FINAL-REF'",BigDecimal.class)).isEqualByComparingTo("1.25");
+        assertThatThrownBy(()->extractos.importar(csv)).isInstanceOf(BusinessException.class);
     }
     @Test void guardaGestionPromesaYAuditoriaAtomicamente(){
         long eventosAntes=jdbc.queryForObject("select count(*) from auditoria",Long.class);
@@ -78,6 +97,45 @@ class CobranzaIntegrationTest {
         assertThat(respuesta.get("promesaId")).isNotEqualTo(0L);
         assertThat(jdbc.queryForObject("select estado from asignacion where id_asignacion=13",String.class)).isEqualTo("GESTIONADA");
         assertThat(jdbc.queryForObject("select count(*) from auditoria",Long.class)).isEqualTo(eventosAntes+3);
+    }
+    @Test void comandoReprogramaMementoRestauraYObserverPersisteDosProyecciones() throws Exception {
+        var creada=facade.completarGestion(gestion(13L,1L,new BigDecimal("100"),hoy().plusDays(2)));
+        long id=((Number)creada.get("promesaId")).longValue();
+        entityManager.flush(); entityManager.clear();
+        mvc.perform(post("/api/promesas/"+id+"/reprogramar").with(csrf()).contentType("application/json")
+            .content("{\"version\":0,\"monto\":120,\"fecha\":\""+hoy().plusDays(3)+"\",\"motivo\":\"Acuerdo del titular\"}"))
+            .andExpect(status().isOk());
+        entityManager.flush(); entityManager.clear();
+        assertThat(jdbc.queryForObject("select monto_comprometido from promesa_pago where id_promesa=?",BigDecimal.class,id)).isEqualByComparingTo("120");
+        assertThat(jdbc.queryForObject("select count(*) from notificacion_evento where tipo='PROMESA_REPROGRAMADA'",Long.class)).isEqualTo(1L);
+        assertThat(jdbc.queryForObject("select count(*) from auditoria where accion='PROMESA_REPROGRAMADA'",Long.class)).isEqualTo(1L);
+        mvc.perform(post("/api/promesas/"+id+"/deshacer").with(csrf()).contentType("application/json").content("{\"version\":1}"))
+            .andExpect(status().isOk());
+        entityManager.flush(); entityManager.clear();
+        assertThat(jdbc.queryForObject("select monto_comprometido from promesa_pago where id_promesa=?",BigDecimal.class,id)).isEqualByComparingTo("100");
+        assertThat(jdbc.queryForObject("select fecha_compromiso from promesa_pago where id_promesa=?",LocalDate.class,id)).isEqualTo(hoy().plusDays(2));
+        assertThat(jdbc.queryForObject("select deshecho from cambio_promesa where id_promesa=?",Boolean.class,id)).isTrue();
+    }
+    @Test void reprogramacionRechazaVersionDesactualizadaYEstadoConPagos() throws Exception {
+        var creada=facade.completarGestion(gestion(13L,1L,new BigDecimal("100"),hoy().plusDays(2)));
+        long id=((Number)creada.get("promesaId")).longValue(); entityManager.flush();
+        mvc.perform(post("/api/promesas/"+id+"/reprogramar").with(csrf()).contentType("application/json")
+            .content("{\"version\":10,\"monto\":120,\"fecha\":\""+hoy().plusDays(3)+"\",\"motivo\":\"Prueba\"}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/pagos").with(csrf()).contentType("application/json")
+            .content(mapper.writeValueAsString(new RegistrarPago(13L,id,new BigDecimal("20"),hoy()))))
+            .andExpect(status().isOk());
+        entityManager.flush(); entityManager.clear();
+        mvc.perform(post("/api/promesas/"+id+"/reprogramar").with(csrf()).contentType("application/json")
+            .content("{\"version\":1,\"monto\":120,\"fecha\":\""+hoy().plusDays(3)+"\",\"motivo\":\"Prueba\"}"))
+            .andExpect(status().isBadRequest());
+    }
+    @Test @WithMockUser(username="mirko",roles="ASESOR") void asesorNoReprogramaPromesaAjenaNiLeeNotificacionesAjenas() throws Exception {
+        jdbc.update("insert into notificacion_evento(usuario,tipo,mensaje,creado) values('supervisor','PRIVADA','No visible',now())");
+        mvc.perform(get("/api/notificaciones")).andExpect(status().isOk()).andExpect(content().json("[]"));
+        mvc.perform(post("/api/promesas/5/reprogramar").with(csrf()).contentType("application/json")
+            .content("{\"version\":0,\"monto\":120,\"fecha\":\""+hoy().plusDays(3)+"\",\"motivo\":\"Intento ajeno\"}"))
+            .andExpect(status().isForbidden());
     }
     @Test void noGuardaNadaCuandoPromesaSuperaSaldo(){
         long antes=jdbc.queryForObject("select count(*) from gestion",Long.class);
@@ -154,7 +212,7 @@ class CobranzaIntegrationTest {
         assertThat(reportes.construir()).containsKeys("reporte","arbol","indicadores");
         mvc.perform(get("/api/pagos")).andExpect(status().isOk()).andExpect(jsonPath("$[0].nro_documento").isNotEmpty());
         mvc.perform(get("/api/reportes/cartera.csv")).andExpect(status().isOk()).andExpect(header().string("Content-Disposition","attachment; filename=cartera-cobra360.csv"));
-        mvc.perform(get("/api/patrones")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(9));
+        mvc.perform(get("/api/patrones")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(13));
     }
     @Test void estadoVencidoSeCalculaAunqueElProcesoDiarioNoHayaCorrido(){
         jdbc.update("update promesa_pago set fecha_compromiso=?,estado='PENDIENTE' where id_promesa=1",hoy().minusDays(1));

@@ -17,6 +17,11 @@ public class JdbcConsultaSeguimientoAdapter implements ConsultaSeguimientoPort {
     public Long deudaDeGestion(Long gestion){
         return jdbc.queryForObject("select a.id_deuda from gestion g join asignacion a on a.id_asignacion=g.id_asignacion where g.id_gestion=?",Long.class,gestion);
     }
+    public Long deudaDePromesa(Long promesa){
+        var ids=jdbc.queryForList("select a.id_deuda from promesa_pago p join gestion g on g.id_gestion=p.id_gestion join asignacion a on a.id_asignacion=g.id_asignacion where p.id_promesa=?",Long.class,promesa);
+        if(ids.isEmpty()) throw new pe.edu.utp.cobra360.domain.BusinessException("Promesa inexistente.");
+        return ids.get(0);
+    }
     public LocalDate fechaDeGestion(Long gestion){
         return jdbc.queryForObject("select date(fecha_contacto) from gestion where id_gestion=?",LocalDate.class,gestion);
     }

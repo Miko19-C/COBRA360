@@ -45,7 +45,7 @@ public class JdbcCarteraConsultasAdapter implements pe.edu.utp.cobra360.domain.p
     }
     public List<Map<String,Object>> promesas(boolean supervisor,Long asesorId,LocalDate hoy){
         String sql="""
-            select p.id_promesa,p.id_gestion,p.monto_comprometido,p.fecha_compromiso,
+            select p.id_promesa,p.id_gestion,p.monto_comprometido,p.fecha_compromiso,p.version,
               case when coalesce(sum(pa.monto),0)>=p.monto_comprometido then 'CUMPLIDA'
                    when p.fecha_compromiso<? then 'INCUMPLIDA'
                    when coalesce(sum(pa.monto),0)>0 then 'PARCIAL' else 'PENDIENTE' end as estado,
@@ -58,7 +58,7 @@ public class JdbcCarteraConsultasAdapter implements pe.edu.utp.cobra360.domain.p
             """;
         String scope=supervisor?"":" where a.id_asesor=? ";
         String group="""
-            group by p.id_promesa,p.id_gestion,p.monto_comprometido,p.fecha_compromiso,d.id_deuda,d.saldo_actual,
+            group by p.id_promesa,p.id_gestion,p.monto_comprometido,p.fecha_compromiso,p.version,d.id_deuda,d.saldo_actual,
             c.nombre,c.nro_documento,ase.nombre,a.id_asesor,d.tramo_mora
             order by p.fecha_compromiso,p.id_promesa
             """;
