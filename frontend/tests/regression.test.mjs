@@ -26,6 +26,11 @@ test('sin asignación vigente no se ofrece un pago que el backend rechazará', (
 test('con saldo y autorización el botón permite registrar pago', () => {
   assert.match(promisesTable([promise]), /data-action="pay-promise"/);
 });
+test('solo una promesa pendiente sin pagos ofrece reprogramación', () => {
+  assert.match(promisesTable([{ ...promise, estado: 'PENDIENTE', pagado: 0 }]), /data-action="edit-promise"/);
+  assert.doesNotMatch(promisesTable([promise]), /data-action="edit-promise"/);
+  assert.doesNotMatch(promisesTable([{ ...promise, estado: 'PENDIENTE', pagado: 0, puede_registrar_pago: false }]), /data-action="edit-promise"/);
+});
 test('cambiar de usuario elimina los datos y filtros del usuario previo', () => {
   Object.assign(state, { cartera: [{ cliente: 'Privado' }], promesas: [promise], pagos: [{}], detail: {}, paymentPromise: promise, q: 'Privado', page: 4, view: 'tecnico' });
   resetWorkspace();
